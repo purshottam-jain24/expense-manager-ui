@@ -14,6 +14,7 @@ import '../utils/constants.dart';
 import '../utils/extensions.dart';
 import '../widgets/transaction_card.dart';
 import 'add_transaction_screen.dart';
+import 'app_shell.dart';
 import 'earnings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -138,34 +139,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                _getGreeting(),
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: isDark
-                      ? AppTheme.textSecondaryDark
-                      : AppTheme.textSecondaryLight,
-                  fontSize: 14,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                AppConstants.appName,
-                style: theme.textTheme.displayMedium?.copyWith(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ],
-          ),
+          // Hamburger menu to open drawer
           Container(
             decoration: BoxDecoration(
               color: isDark ? AppTheme.cardDark : AppTheme.surfaceLight,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(14),
               border: Border.all(
                 color: isDark
                     ? Colors.white.withValues(alpha: 0.06)
@@ -173,23 +152,68 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               ),
             ),
             child: IconButton(
-              onPressed: () {
-                // Navigate to notifications / settings
-              },
+              onPressed: () => AppShell.openDrawer(context),
+              icon: Icon(
+                Icons.menu_rounded,
+                color: isDark
+                    ? AppTheme.textPrimaryDark
+                    : AppTheme.textPrimaryLight,
+                size: 22,
+              ),
+              tooltip: 'Menu',
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _getGreeting(),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: isDark
+                        ? AppTheme.textSecondaryDark
+                        : AppTheme.textSecondaryLight,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  AppConstants.appName,
+                  style: theme.textTheme.displayMedium?.copyWith(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // Notification bell
+          Container(
+            decoration: BoxDecoration(
+              color: isDark ? AppTheme.cardDark : AppTheme.surfaceLight,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.06)
+                    : Colors.black.withValues(alpha: 0.04),
+              ),
+            ),
+            child: IconButton(
+              onPressed: () => AppShell.switchTab(context, 3),
               icon: Icon(
                 Icons.notifications_none_rounded,
                 color: isDark
                     ? AppTheme.textPrimaryDark
                     : AppTheme.textPrimaryLight,
+                size: 22,
               ),
+              tooltip: 'Reminders',
             ),
           ),
         ],
       ),
-    )
-        .animate()
-        .fadeIn(duration: 500.ms, curve: Curves.easeOut)
-        .slideY(begin: -0.1, end: 0, duration: 500.ms, curve: Curves.easeOut);
+    );
   }
 
   // ─────────────────────────────────────────────
@@ -713,7 +737,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           ),
           TextButton(
             onPressed: () {
-              // Navigate to all transactions screen
+              AppShell.switchTab(context, 1);
             },
             style: TextButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -780,20 +804,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                     onTap: () => _onTransactionTap(transaction),
                     onDismissed: () => _onTransactionDismissed(transaction),
                   ),
-                )
-                    .animate()
-                    .fadeIn(
-                      duration: 350.ms,
-                      delay: (550 + index * 60).ms,
-                      curve: Curves.easeOut,
-                    )
-                    .slideX(
-                      begin: 0.08,
-                      end: 0,
-                      duration: 350.ms,
-                      delay: (550 + index * 60).ms,
-                      curve: Curves.easeOut,
-                    );
+                );
               },
               childCount: recentTransactions.length,
             ),

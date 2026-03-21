@@ -14,11 +14,11 @@ class PreferencesService {
   SharedPreferences get _p => _prefs!;
 
   // SMS Reading
-  bool get smsReadingEnabled => _p.getBool('sms_reading_enabled') ?? true;
+  bool get smsReadingEnabled => _p.getBool('sms_reading_enabled') ?? false;
   Future<void> setSmsReadingEnabled(bool value) => _p.setBool('sms_reading_enabled', value);
 
   // Auto-parse SMS
-  bool get autoParseEnabled => _p.getBool('auto_parse_enabled') ?? true;
+  bool get autoParseEnabled => _p.getBool('auto_parse_enabled') ?? false;
   Future<void> setAutoParseEnabled(bool value) => _p.setBool('auto_parse_enabled', value);
 
   // Notifications

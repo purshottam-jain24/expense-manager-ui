@@ -59,6 +59,12 @@ class EarningProvider extends ChangeNotifier {
     loadEarnings();
   }
 
+  Future<void> clearAll() async {
+    await _db.deleteAllEarnings();
+    _earnings.clear();
+    notifyListeners();
+  }
+
   Future<void> addEarning({
     required String title,
     String? clientName,

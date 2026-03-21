@@ -38,6 +38,10 @@ dependencies:
   # Animations
   flutter_animate: ^4.5.2
 
+  # Sharing
+  share_plus: ^10.1.4
+  path_provider: ^2.1.5
+
   # Biometric / local auth
   local_auth: ^2.3.0
 

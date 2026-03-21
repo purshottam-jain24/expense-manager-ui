@@ -5,6 +5,7 @@ import 'providers/transaction_provider.dart';
 import 'providers/reminder_provider.dart';
 import 'providers/earning_provider.dart';
 import 'providers/settings_provider.dart';
+import 'providers/account_provider.dart';
 import 'services/database_service.dart';
 import 'services/notification_service.dart';
 import 'services/preferences_service.dart';
@@ -49,6 +50,7 @@ class ExpenseManagerApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => TransactionProvider()),
         ChangeNotifierProvider(create: (_) => ReminderProvider()),
         ChangeNotifierProvider(create: (_) => EarningProvider()),
+        ChangeNotifierProvider(create: (_) => AccountProvider()),
       ],
       child: Consumer<SettingsProvider>(
         builder: (context, settings, _) {

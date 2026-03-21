@@ -64,6 +64,12 @@ class ReminderProvider extends ChangeNotifier {
     }
   }
 
+  Future<void> clearAll() async {
+    await _db.deleteAllReminders();
+    _reminders.clear();
+    notifyListeners();
+  }
+
   Future<void> addReminder({
     required String personName,
     String? personPhone,

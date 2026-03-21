@@ -70,11 +70,13 @@ class _LockScreenState extends State<LockScreen> with TickerProviderStateMixin {
   }
 
   Future<void> _initBiometric() async {
-    final available = await AuthService().isBiometricAvailable();
+    final auth = AuthService();
+    final available = await auth.isBiometricAvailable();
+    final enabled = auth.isBiometricEnabled();
     if (mounted) {
-      setState(() => _biometricAvailable = available);
-      // Auto-trigger biometric on lock mode (not setup)
-      if (available && !widget.isSetup) {
+      setState(() => _biometricAvailable = available && enabled);
+      // Auto-trigger biometric on lock mode (not setup) only if user enabled it
+      if (available && enabled && !widget.isSetup) {
         _authenticateWithBiometric();
       }
     }

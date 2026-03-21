@@ -5,7 +5,6 @@ import '../providers/settings_provider.dart';
 import '../providers/transaction_provider.dart';
 import '../providers/reminder_provider.dart';
 import '../providers/earning_provider.dart';
-import '../services/database_service.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import 'lock_screen.dart';
@@ -341,17 +340,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     if (secondConfirm != true || !mounted) return;
 
-    final db = DatabaseService();
-    await db.deleteAllTransactions();
-    await db.deleteAllReminders();
-    await db.deleteAllEarnings();
+    final txnProvider = context.read<TransactionProvider>();
+    final reminderProvider = context.read<ReminderProvider>();
+    final earningProvider = context.read<EarningProvider>();
+
+    await txnProvider.clearAll();
+    await reminderProvider.clearAll();
+    await earningProvider.clearAll();
 
     if (mounted) {
-      // Refresh providers so UI reflects the cleared data
-      context.read<TransactionProvider>().loadTransactions();
-      context.read<ReminderProvider>().loadReminders();
-      context.read<EarningProvider>().loadEarnings();
-
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('All data has been cleared.'),

@@ -133,6 +133,13 @@ class TransactionProvider extends ChangeNotifier {
     }).toList();
   }
 
+  Future<void> clearAll() async {
+    await _db.deleteAllTransactions();
+    _transactions.clear();
+    _filteredTransactions.clear();
+    notifyListeners();
+  }
+
   Future<void> addTransaction(Transaction transaction) async {
     await _db.insertTransaction(transaction);
     _transactions.insert(0, transaction);

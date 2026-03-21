@@ -557,12 +557,7 @@ class _TransactionsScreenState extends State<TransactionsScreen>
                         ),
                       ],
                     ),
-                  )
-                      .animate()
-                      .fadeIn(
-                        delay: (sectionIndex * 40).ms,
-                        duration: 300.ms,
-                      ),
+                  ),
                   // Transaction items
                   ...items.asMap().entries.map((entry) {
                     final itemIndex = entry.key;
@@ -733,19 +728,7 @@ class _TransactionsScreenState extends State<TransactionsScreen>
           ),
         ),
       ),
-    )
-        .animate()
-        .fadeIn(
-          delay: (sectionIndex * 40 + itemIndex * 30).ms,
-          duration: 350.ms,
-        )
-        .slideX(
-          begin: 0.03,
-          end: 0,
-          delay: (sectionIndex * 40 + itemIndex * 30).ms,
-          duration: 350.ms,
-          curve: Curves.easeOutCubic,
-        );
+    );
   }
 
   Widget _buildEmptyState(ColorScheme colors) {

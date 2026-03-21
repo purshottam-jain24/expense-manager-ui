@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import '../providers/transaction_provider.dart';
 import '../models/transaction.dart';
 import '../theme/app_theme.dart';
@@ -24,6 +23,10 @@ class _TransactionsScreenState extends State<TransactionsScreen>
   int _selectedFilterIndex = 0; // 0=All, 1=Income, 2=Expense
   String? _selectedCategory;
 
+  // Multi-select
+  bool _isSelectionMode = false;
+  final Set<String> _selectedIds = {};
+
   @override
   void initState() {
     super.initState();
@@ -37,6 +40,83 @@ class _TransactionsScreenState extends State<TransactionsScreen>
     _searchController.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _enterSelectionMode(String id) {
+    setState(() {
+      _isSelectionMode = true;
+      _selectedIds.add(id);
+    });
+  }
+
+  void _exitSelectionMode() {
+    setState(() {
+      _isSelectionMode = false;
+      _selectedIds.clear();
+    });
+  }
+
+  void _toggleSelection(String id) {
+    setState(() {
+      if (_selectedIds.contains(id)) {
+        _selectedIds.remove(id);
+        if (_selectedIds.isEmpty) _isSelectionMode = false;
+      } else {
+        _selectedIds.add(id);
+      }
+    });
+  }
+
+  void _selectAll(List<Transaction> transactions) {
+    setState(() {
+      if (_selectedIds.length == transactions.length) {
+        _selectedIds.clear();
+        _isSelectionMode = false;
+      } else {
+        _selectedIds.addAll(transactions.map((t) => t.id));
+      }
+    });
+  }
+
+  Future<void> _deleteSelected() async {
+    final count = _selectedIds.length;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Transactions'),
+        content: Text(
+          'Are you sure you want to delete $count transaction${count > 1 ? 's' : ''}? This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: TextButton.styleFrom(foregroundColor: AppTheme.accentRed),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && mounted) {
+      final provider = context.read<TransactionProvider>();
+      final ids = List<String>.from(_selectedIds);
+      for (final id in ids) {
+        await provider.deleteTransaction(id);
+      }
+      _exitSelectionMode();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('$count transaction${count > 1 ? 's' : ''} deleted'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
   }
 
   void _onFilterChanged(int index) {
@@ -78,13 +158,22 @@ class _TransactionsScreenState extends State<TransactionsScreen>
 
   Future<void> _selectDateRange() async {
     final provider = context.read<TransactionProvider>();
+    final now = DateTime.now();
+    final lastDate = DateTime(now.year + 1, now.month, now.day);
+    // Clamp initial range so it doesn't exceed lastDate
+    final clampedEnd = provider.endDate.isAfter(lastDate)
+        ? lastDate
+        : provider.endDate;
+    final clampedStart = provider.startDate.isAfter(clampedEnd)
+        ? clampedEnd.subtract(const Duration(days: 30))
+        : provider.startDate;
     final picked = await showDateRangePicker(
       context: context,
       firstDate: DateTime(2020),
-      lastDate: DateTime.now().add(const Duration(days: 1)),
+      lastDate: lastDate,
       initialDateRange: DateTimeRange(
-        start: provider.startDate,
-        end: provider.endDate,
+        start: clampedStart,
+        end: clampedEnd,
       ),
       builder: (context, child) {
         return Theme(
@@ -212,17 +301,44 @@ class _TransactionsScreenState extends State<TransactionsScreen>
       floatingActionButton: FloatingActionButton(
         onPressed: _navigateToAdd,
         child: const Icon(Icons.add_rounded, size: 28),
-      )
-          .animate()
-          .scale(
-            delay: 300.ms,
-            duration: 400.ms,
-            curve: Curves.elasticOut,
-          ),
+      ),
     );
   }
 
   PreferredSizeWidget _buildAppBar(ThemeData theme, ColorScheme colors) {
+    if (_isSelectionMode) {
+      return AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.close_rounded),
+          onPressed: _exitSelectionMode,
+        ),
+        title: Text('${_selectedIds.length} selected'),
+        actions: [
+          Consumer<TransactionProvider>(
+            builder: (context, provider, _) {
+              final allSelected =
+                  _selectedIds.length == provider.transactions.length;
+              return IconButton(
+                icon: Icon(
+                  allSelected
+                      ? Icons.deselect_rounded
+                      : Icons.select_all_rounded,
+                ),
+                tooltip: allSelected ? 'Deselect All' : 'Select All',
+                onPressed: () => _selectAll(provider.transactions),
+              );
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.delete_rounded, color: AppTheme.accentRed),
+            tooltip: 'Delete Selected',
+            onPressed: _selectedIds.isEmpty ? null : _deleteSelected,
+          ),
+          const SizedBox(width: 4),
+        ],
+      );
+    }
+
     return AppBar(
       title: const Text('Transactions'),
       actions: [
@@ -345,12 +461,7 @@ class _TransactionsScreenState extends State<TransactionsScreen>
                             )
                           : BorderSide.none,
                     ),
-                  )
-                      .animate(
-                        delay: (index * 50).ms,
-                      )
-                      .fadeIn(duration: 300.ms)
-                      .slideX(begin: -0.1, end: 0, duration: 300.ms);
+                  );
                 },
               ),
             ),
@@ -418,7 +529,7 @@ class _TransactionsScreenState extends State<TransactionsScreen>
           onChanged: _onCategoryChanged,
         ),
       ),
-    ).animate().fadeIn(delay: 200.ms, duration: 300.ms);
+    );
   }
 
   Widget _buildDateRangeSelector(ColorScheme colors) {
@@ -481,7 +592,7 @@ class _TransactionsScreenState extends State<TransactionsScreen>
                 ],
               ),
             ),
-          ).animate().fadeIn(delay: 250.ms, duration: 300.ms),
+          ),
         );
       },
     );
@@ -586,57 +697,55 @@ class _TransactionsScreenState extends State<TransactionsScreen>
   ) {
     final categoryData = AppConstants.getCategoryData(transaction.category);
     final isCredit = transaction.type == TransactionType.credit;
+    final isSelected = _selectedIds.contains(transaction.id);
 
-    return Dismissible(
-      key: Key(transaction.id),
-      direction: DismissDirection.endToStart,
-      background: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 24),
+    Widget card = GestureDetector(
+      onTap: _isSelectionMode
+          ? () => _toggleSelection(transaction.id)
+          : () => _navigateToEdit(transaction),
+      onLongPress: _isSelectionMode
+          ? null
+          : () => _enterSelectionMode(transaction.id),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: AppTheme.accentRed.withValues(alpha: 0.15),
+          color: isSelected
+              ? AppTheme.primaryColor.withValues(alpha: 0.08)
+              : colors.surface,
           borderRadius: BorderRadius.circular(20),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(
-              Icons.delete_outline_rounded,
-              color: AppTheme.accentRed,
-              size: 24,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Delete',
-              style: TextStyle(
-                color: AppTheme.accentRed,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      ),
-      confirmDismiss: (_) async {
-        await _deleteTransaction(transaction);
-        return false; // We handle deletion ourselves
-      },
-      child: GestureDetector(
-        onTap: () => _navigateToEdit(transaction),
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: colors.onSurface.withValues(alpha: 0.05),
-            ),
+          border: Border.all(
+            color: isSelected
+                ? AppTheme.primaryColor.withValues(alpha: 0.4)
+                : colors.onSurface.withValues(alpha: 0.05),
+            width: isSelected ? 1.5 : 1,
           ),
-          child: Row(
-            children: [
-              // Category icon with colored background
+        ),
+        child: Row(
+          children: [
+            // Selection checkbox or category icon
+            if (_isSelectionMode)
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? AppTheme.primaryColor.withValues(alpha: 0.15)
+                      : colors.onSurface.withValues(alpha: 0.05),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(
+                  isSelected
+                      ? Icons.check_circle_rounded
+                      : Icons.circle_outlined,
+                  color: isSelected
+                      ? AppTheme.primaryColor
+                      : colors.onSurface.withValues(alpha: 0.3),
+                  size: 24,
+                ),
+              )
+            else
               Container(
                 width: 48,
                 height: 48,
@@ -727,8 +836,39 @@ class _TransactionsScreenState extends State<TransactionsScreen>
             ],
           ),
         ),
-      ),
-    );
+      );  // end card
+
+    // Wrap with Dismissible only when NOT in selection mode
+    if (!_isSelectionMode) {
+      return Dismissible(
+        key: Key(transaction.id),
+        direction: DismissDirection.endToStart,
+        background: Container(
+          alignment: Alignment.centerRight,
+          padding: const EdgeInsets.only(right: 24),
+          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          decoration: BoxDecoration(
+            color: AppTheme.accentRed.withValues(alpha: 0.15),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: const Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.delete_outline_rounded, color: AppTheme.accentRed, size: 24),
+              SizedBox(height: 4),
+              Text('Delete', style: TextStyle(color: AppTheme.accentRed, fontSize: 12, fontWeight: FontWeight.w600)),
+            ],
+          ),
+        ),
+        confirmDismiss: (_) async {
+          await _deleteTransaction(transaction);
+          return false;
+        },
+        child: card,
+      );
+    }
+
+    return card;
   }
 
   Widget _buildEmptyState(ColorScheme colors) {
@@ -750,23 +890,14 @@ class _TransactionsScreenState extends State<TransactionsScreen>
                 size: 56,
                 color: AppTheme.primaryColor.withValues(alpha: 0.4),
               ),
-            )
-                .animate()
-                .scale(
-                  delay: 100.ms,
-                  duration: 500.ms,
-                  curve: Curves.elasticOut,
-                ),
+            ),
             const SizedBox(height: 24),
             Text(
               'No transactions yet',
               style: context.textTheme.headlineMedium?.copyWith(
                 fontWeight: FontWeight.w700,
               ),
-            )
-                .animate()
-                .fadeIn(delay: 200.ms, duration: 400.ms)
-                .slideY(begin: 0.2, end: 0),
+            ),
             const SizedBox(height: 8),
             Text(
               'Start tracking your expenses by tapping\nthe + button below',
@@ -774,10 +905,7 @@ class _TransactionsScreenState extends State<TransactionsScreen>
               style: context.textTheme.bodyMedium?.copyWith(
                 height: 1.5,
               ),
-            )
-                .animate()
-                .fadeIn(delay: 300.ms, duration: 400.ms)
-                .slideY(begin: 0.2, end: 0),
+            ),
             const SizedBox(height: 32),
             OutlinedButton.icon(
               onPressed: _navigateToAdd,
@@ -794,10 +922,7 @@ class _TransactionsScreenState extends State<TransactionsScreen>
                   borderRadius: BorderRadius.circular(14),
                 ),
               ),
-            )
-                .animate()
-                .fadeIn(delay: 400.ms, duration: 400.ms)
-                .slideY(begin: 0.2, end: 0),
+            ),
           ],
         ),
       ),

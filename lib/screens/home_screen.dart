@@ -2,9 +2,9 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 
 import '../providers/transaction_provider.dart';
+import '../providers/account_provider.dart';
 import '../providers/reminder_provider.dart';
 import '../providers/settings_provider.dart';
 import '../models/transaction.dart';
@@ -100,6 +100,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               child: _buildGreetingHeader(theme, isDark),
             ),
 
+            // -- Account selector --
+            SliverToBoxAdapter(
+              child: _buildAccountSelector(theme, isDark),
+            ),
+
             // -- Balance card --
             SliverToBoxAdapter(
               child: _buildBalanceCard(theme, isDark),
@@ -113,6 +118,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             // -- Quick actions --
             SliverToBoxAdapter(
               child: _buildQuickActions(theme, isDark),
+            ),
+
+            // -- Spending Highlights --
+            SliverToBoxAdapter(
+              child: _buildSpendingHighlights(theme, isDark),
             ),
 
             // -- Recent transactions --
@@ -213,6 +223,118 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           ),
         ],
       ),
+    );
+  }
+
+  // ─────────────────────────────────────────────
+  // Account Selector
+  // ─────────────────────────────────────────────
+
+  Widget _buildAccountSelector(ThemeData theme, bool isDark) {
+    return Consumer2<AccountProvider, TransactionProvider>(
+      builder: (context, accountProvider, txnProvider, _) {
+        final accounts = accountProvider.accounts;
+        if (accounts.isEmpty) return const SizedBox.shrink();
+
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+          child: SizedBox(
+            height: 44,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: accounts.length + 1, // +1 for "All" option
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                if (index == 0) {
+                  // "All Accounts" chip
+                  final isSelected = txnProvider.activeAccountId == 'default';
+                  return GestureDetector(
+                    onTap: () => txnProvider.setActiveAccount('default'),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? AppTheme.primaryColor.withValues(alpha: 0.15)
+                            : isDark ? AppTheme.cardDark : AppTheme.cardLight,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isSelected
+                              ? AppTheme.primaryColor.withValues(alpha: 0.5)
+                              : isDark
+                                  ? Colors.white.withValues(alpha: 0.06)
+                                  : Colors.black.withValues(alpha: 0.04),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.all_inclusive_rounded,
+                            size: 16,
+                            color: isSelected
+                                ? AppTheme.primaryColor
+                                : isDark ? AppTheme.textSecondaryDark : AppTheme.textSecondaryLight,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'All',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                              color: isSelected
+                                  ? AppTheme.primaryColor
+                                  : isDark ? AppTheme.textPrimaryDark : AppTheme.textPrimaryLight,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+
+                final account = accounts[index - 1];
+                final isSelected = txnProvider.activeAccountId == account.id;
+                return GestureDetector(
+                  onTap: () => txnProvider.setActiveAccount(account.id),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? account.color.withValues(alpha: 0.15)
+                          : isDark ? AppTheme.cardDark : AppTheme.cardLight,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: isSelected
+                            ? account.color.withValues(alpha: 0.5)
+                            : isDark
+                                ? Colors.white.withValues(alpha: 0.06)
+                                : Colors.black.withValues(alpha: 0.04),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(account.icon, size: 16, color: isSelected ? account.color : isDark ? AppTheme.textSecondaryDark : AppTheme.textSecondaryLight),
+                        const SizedBox(width: 8),
+                        Text(
+                          account.name,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                            color: isSelected
+                                ? account.color
+                                : isDark ? AppTheme.textPrimaryDark : AppTheme.textPrimaryLight,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -404,22 +526,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               ),
             ),
           ),
-        )
-            .animate()
-            .fadeIn(
-                duration: 600.ms, delay: 150.ms, curve: Curves.easeOut)
-            .slideY(
-                begin: 0.15,
-                end: 0,
-                duration: 600.ms,
-                delay: 150.ms,
-                curve: Curves.easeOut)
-            .scale(
-                begin: const Offset(0.95, 0.95),
-                end: const Offset(1.0, 1.0),
-                duration: 600.ms,
-                delay: 150.ms,
-                curve: Curves.easeOut);
+        );
       },
     );
   }
@@ -434,7 +541,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         final budget = settings.monthlyBudget;
         if (budget <= 0) return const SizedBox.shrink();
 
-        final spent = txnProvider.totalExpense;
+        // Calculate THIS month's expenses only (not filtered range)
+        final now = DateTime.now();
+        final spent = txnProvider.allTransactions
+            .where((t) =>
+                t.type == TransactionType.debit &&
+                t.date.year == now.year &&
+                t.date.month == now.month)
+            .fold(0.0, (sum, t) => sum + t.amount);
         final percentage = (spent / budget).clamp(0.0, 1.5);
         final displayPercent = (percentage * 100).toInt();
 
@@ -562,15 +676,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               ],
             ),
           ),
-        )
-            .animate()
-            .fadeIn(duration: 500.ms, delay: 300.ms, curve: Curves.easeOut)
-            .slideY(
-                begin: 0.1,
-                end: 0,
-                duration: 500.ms,
-                delay: 300.ms,
-                curve: Curves.easeOut);
+        );
       },
     );
   }
@@ -638,36 +744,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                     label: action.label,
                     color: action.color,
                     onTap: action.onTap,
-                  )
-                      .animate()
-                      .fadeIn(
-                        duration: 400.ms,
-                        delay: (350 + index * 80).ms,
-                        curve: Curves.easeOut,
-                      )
-                      .slideY(
-                        begin: 0.2,
-                        end: 0,
-                        duration: 400.ms,
-                        delay: (350 + index * 80).ms,
-                        curve: Curves.easeOut,
-                      )
-                      .scale(
-                        begin: const Offset(0.9, 0.9),
-                        end: const Offset(1.0, 1.0),
-                        duration: 400.ms,
-                        delay: (350 + index * 80).ms,
-                        curve: Curves.easeOut,
-                      ),
+                  ),
                 ),
               );
             }),
           ),
         ],
       ),
-    )
-        .animate()
-        .fadeIn(duration: 500.ms, delay: 350.ms, curve: Curves.easeOut);
+    );
   }
 
   Widget _buildQuickActionCard({
@@ -755,9 +839,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           ),
         ],
       ),
-    )
-        .animate()
-        .fadeIn(duration: 500.ms, delay: 500.ms, curve: Curves.easeOut);
+    );
   }
 
   // ─────────────────────────────────────────────
@@ -884,16 +966,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           ),
         ],
       ),
-    )
-        .animate()
-        .fadeIn(duration: 600.ms, delay: 500.ms, curve: Curves.easeOut)
-        .scale(
-          begin: const Offset(0.95, 0.95),
-          end: const Offset(1.0, 1.0),
-          duration: 600.ms,
-          delay: 500.ms,
-          curve: Curves.easeOut,
-        );
+    );
   }
 
   // ─────────────────────────────────────────────
@@ -981,6 +1054,112 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         ),
         behavior: SnackBarBehavior.floating,
       ),
+    );
+  }
+
+  // ─────────────────────────────────────────────
+  // Spending Highlights
+  // ─────────────────────────────────────────────
+
+  Widget _buildSpendingHighlights(ThemeData theme, bool isDark) {
+    return Consumer<TransactionProvider>(
+      builder: (context, txnProvider, _) {
+        final transactions = txnProvider.transactions;
+        if (transactions.length < 3) return const SizedBox.shrink();
+
+        final topCategory = txnProvider.categoryTotals.entries.toList()
+          ..sort((a, b) => b.value.compareTo(a.value));
+
+        final now = DateTime.now();
+        final todaySpent = transactions
+            .where((t) =>
+                t.type == TransactionType.debit &&
+                t.date.day == now.day &&
+                t.date.month == now.month &&
+                t.date.year == now.year)
+            .fold(0.0, (sum, t) => sum + t.amount);
+
+        final avgDaily =
+            txnProvider.totalExpense / now.day.clamp(1, 31);
+
+        final largestTxn = transactions
+            .where((t) => t.type == TransactionType.debit)
+            .fold<Transaction?>(
+                null,
+                (prev, t) =>
+                    prev == null || t.amount > prev.amount ? t : prev);
+
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Spending Highlights',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 18,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _HighlightCard(
+                      icon: Icons.today_rounded,
+                      label: 'Today',
+                      value: Formatters.compactCurrency(todaySpent),
+                      color: todaySpent > avgDaily
+                          ? AppTheme.accentRed
+                          : AppTheme.accentGreen,
+                      isDark: isDark,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _HighlightCard(
+                      icon: Icons.trending_up_rounded,
+                      label: 'Daily Avg',
+                      value: Formatters.compactCurrency(avgDaily),
+                      color: AppTheme.secondaryColor,
+                      isDark: isDark,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  if (topCategory.isNotEmpty)
+                    Expanded(
+                      child: _HighlightCard(
+                        icon: AppConstants.getCategoryData(topCategory.first.key)
+                            .icon,
+                        label: 'Top Category',
+                        value: topCategory.first.key,
+                        color: AppConstants.getCategoryData(
+                                topCategory.first.key)
+                            .color,
+                        isDark: isDark,
+                      ),
+                    ),
+                  if (topCategory.isNotEmpty) const SizedBox(width: 10),
+                  if (largestTxn != null)
+                    Expanded(
+                      child: _HighlightCard(
+                        icon: Icons.arrow_upward_rounded,
+                        label: 'Largest',
+                        value: Formatters.compactCurrency(largestTxn.amount),
+                        color: AppTheme.accentOrange,
+                        isDark: isDark,
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -1134,19 +1313,7 @@ class _OverdueRemindersBanner extends StatelessWidget {
                 ],
               ),
             ),
-          )
-              .animate()
-              .fadeIn(duration: 400.ms, curve: Curves.easeOut)
-              .slideY(
-                  begin: -0.15,
-                  end: 0,
-                  duration: 400.ms,
-                  curve: Curves.easeOut)
-              .shimmer(
-                duration: 1500.ms,
-                delay: 600.ms,
-                color: AppTheme.accentRed.withValues(alpha: 0.1),
-              ),
+          ),
         );
       },
     );
@@ -1211,4 +1378,79 @@ class _QuickActionItem {
     required this.color,
     required this.onTap,
   });
+}
+
+class _HighlightCard extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+  final Color color;
+  final bool isDark;
+
+  const _HighlightCard({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.color,
+    required this.isDark,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isDark ? AppTheme.cardDark : AppTheme.cardLight,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.06)
+              : Colors.black.withValues(alpha: 0.04),
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, color: color, size: 18),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    color: isDark
+                        ? AppTheme.textSecondaryDark
+                        : AppTheme.textSecondaryLight,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: isDark
+                        ? AppTheme.textPrimaryDark
+                        : AppTheme.textPrimaryLight,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

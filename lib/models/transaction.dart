@@ -17,6 +17,7 @@ class Transaction {
   final String? smsSender;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final String accountId;
 
   Transaction({
     required this.id,
@@ -29,9 +30,11 @@ class Transaction {
     required this.date,
     this.smsBody,
     this.smsSender,
+    String? accountId,
     DateTime? createdAt,
     DateTime? updatedAt,
-  })  : createdAt = createdAt ?? DateTime.now(),
+  })  : accountId = accountId ?? 'default',
+        createdAt = createdAt ?? DateTime.now(),
         updatedAt = updatedAt ?? DateTime.now();
 
   Transaction copyWith({
@@ -45,6 +48,7 @@ class Transaction {
     DateTime? date,
     String? smsBody,
     String? smsSender,
+    String? accountId,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -59,6 +63,7 @@ class Transaction {
       date: date ?? this.date,
       smsBody: smsBody ?? this.smsBody,
       smsSender: smsSender ?? this.smsSender,
+      accountId: accountId ?? this.accountId,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? DateTime.now(),
     );
@@ -76,6 +81,7 @@ class Transaction {
       'date': date.millisecondsSinceEpoch,
       'smsBody': smsBody,
       'smsSender': smsSender,
+      'accountId': accountId,
       'createdAt': createdAt.millisecondsSinceEpoch,
       'updatedAt': updatedAt.millisecondsSinceEpoch,
     };
@@ -93,6 +99,7 @@ class Transaction {
       date: DateTime.fromMillisecondsSinceEpoch(map['date'] as int),
       smsBody: map['smsBody'] as String?,
       smsSender: map['smsSender'] as String?,
+      accountId: map['accountId'] as String? ?? 'default',
       createdAt: DateTime.fromMillisecondsSinceEpoch(map['createdAt'] as int),
       updatedAt: DateTime.fromMillisecondsSinceEpoch(map['updatedAt'] as int),
     );

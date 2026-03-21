@@ -14,7 +14,7 @@ class DatabaseService {
   static Database? _database;
 
   static const String _dbName = 'expense_manager.db';
-  static const int _dbVersion = 1;
+  static const int _dbVersion = 2;
 
   // Table names
   static const String _transactionsTable = 'transactions';
@@ -35,12 +35,19 @@ class DatabaseService {
       path,
       version: _dbVersion,
       onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
       onConfigure: _onConfigure,
     );
   }
 
   Future<void> _onConfigure(Database db) async {
     await db.execute('PRAGMA foreign_keys = ON');
+  }
+
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      await db.execute("ALTER TABLE $_transactionsTable ADD COLUMN accountId TEXT NOT NULL DEFAULT 'default'");
+    }
   }
 
   Future<void> _onCreate(Database db, int version) async {
@@ -59,7 +66,8 @@ class DatabaseService {
         smsBody TEXT,
         smsSender TEXT,
         createdAt INTEGER NOT NULL,
-        updatedAt INTEGER NOT NULL
+        updatedAt INTEGER NOT NULL,
+        accountId TEXT NOT NULL DEFAULT 'default'
       )
     ''');
 
@@ -162,6 +170,17 @@ class DatabaseService {
     final db = await database;
     final maps = await db.query(
       _transactionsTable,
+      orderBy: 'date DESC',
+    );
+    return maps.map((map) => Transaction.fromMap(map)).toList();
+  }
+
+  Future<List<Transaction>> getTransactionsByAccount(String accountId) async {
+    final db = await database;
+    final maps = await db.query(
+      _transactionsTable,
+      where: 'accountId = ?',
+      whereArgs: [accountId],
       orderBy: 'date DESC',
     );
     return maps.map((map) => Transaction.fromMap(map)).toList();

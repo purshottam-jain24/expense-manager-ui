@@ -19,6 +19,18 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _isScanningSms = false;
   int? _lastScanCount;
+  bool _biometricHardwareAvailable = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkBiometric();
+  }
+
+  Future<void> _checkBiometric() async {
+    final available = await AuthService().isBiometricAvailable();
+    if (mounted) setState(() => _biometricHardwareAvailable = available);
+  }
 
   static const List<String> _currencies = [
     '\u20B9', // Rupee
@@ -567,23 +579,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       onTap: () => _navigateToPinSetup(),
                     ),
                     _buildDivider(context),
-                    FutureBuilder<bool>(
-                      future: AuthService().isBiometricAvailable(),
-                      builder: (context, snapshot) {
-                        if (snapshot.data != true) return const SizedBox.shrink();
-                        return _buildSwitchTile(
-                          context,
-                          icon: Icons.fingerprint_rounded,
-                          iconColor: AppTheme.accentOrange,
-                          title: 'Fingerprint / Face Unlock',
-                          subtitle: 'Quick unlock with biometrics',
-                          value: AuthService().isBiometricEnabled(),
-                          onChanged: (_) async {
-                            final auth = AuthService();
-                            await auth.setBiometricEnabled(!auth.isBiometricEnabled());
-                            setState(() {});
-                          },
-                        );
+                    _buildSwitchTile(
+                      context,
+                      icon: Icons.fingerprint_rounded,
+                      iconColor: AppTheme.accentOrange,
+                      title: 'Fingerprint / Face Unlock',
+                      subtitle: _biometricHardwareAvailable
+                          ? 'Quick unlock with biometrics'
+                          : 'No biometric hardware detected',
+                      value: AuthService().isBiometricEnabled(),
+                      enabled: _biometricHardwareAvailable,
+                      onChanged: (_) async {
+                        final auth = AuthService();
+                        final newValue = !auth.isBiometricEnabled();
+                        if (newValue) {
+                          // Test biometric before enabling
+                          final success = await auth.authenticateWithBiometric();
+                          if (!success) {
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Biometric authentication failed. Please try again.'),
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                            }
+                            return;
+                          }
+                        }
+                        await auth.setBiometricEnabled(newValue);
+                        setState(() {});
                       },
                     ),
                   ],

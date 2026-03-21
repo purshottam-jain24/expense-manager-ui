@@ -8,22 +8,28 @@ class TransactionProvider extends ChangeNotifier {
   final DatabaseService _db = DatabaseService();
   final SmsService _smsService = SmsService();
 
-  List<Transaction> _transactions = [];
+  List<Transaction> _allTransactions = []; // ALL from DB
   List<Transaction> _filteredTransactions = [];
   bool _isLoading = false;
   String? _error;
   TransactionType? _typeFilter;
   String? _categoryFilter;
   String? _searchQuery;
+  String _activeAccountId = 'default';
   DateTime _startDate = DateTime.now().startOfMonth;
   DateTime _endDate = DateTime.now().endOfMonth;
 
+  /// Transactions filtered by date range + type/category/search filters (for display)
   List<Transaction> get transactions => _filteredTransactions;
-  List<Transaction> get allTransactions => _transactions;
+
+  /// ALL transactions from the database (no date filter)
+  List<Transaction> get allTransactions => _allTransactions;
+
   bool get isLoading => _isLoading;
   String? get error => _error;
   TransactionType? get typeFilter => _typeFilter;
   String? get categoryFilter => _categoryFilter;
+  String get activeAccountId => _activeAccountId;
   DateTime get startDate => _startDate;
   DateTime get endDate => _endDate;
 
@@ -55,13 +61,18 @@ class TransactionProvider extends ChangeNotifier {
     return map;
   }
 
+  void setActiveAccount(String accountId) {
+    _activeAccountId = accountId;
+    loadTransactions();
+  }
+
   Future<void> loadTransactions() async {
     _isLoading = true;
     _error = null;
     notifyListeners();
 
     try {
-      _transactions = await _db.getTransactionsByDateRange(_startDate, _endDate);
+      _allTransactions = await _db.getAllTransactions();
       _applyFilters();
     } catch (e) {
       _error = e.toString();
@@ -76,8 +87,8 @@ class TransactionProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      _transactions = await _db.getRecentTransactions(limit);
-      _filteredTransactions = List<Transaction>.from(_transactions);
+      _allTransactions = await _db.getRecentTransactions(limit);
+      _filteredTransactions = List<Transaction>.from(_allTransactions);
     } catch (e) {
       _error = e.toString();
     }
@@ -89,7 +100,8 @@ class TransactionProvider extends ChangeNotifier {
   void setDateRange(DateTime start, DateTime end) {
     _startDate = start;
     _endDate = end;
-    loadTransactions();
+    _applyFilters();
+    notifyListeners();
   }
 
   void setTypeFilter(TransactionType? type) {
@@ -114,12 +126,16 @@ class TransactionProvider extends ChangeNotifier {
     _typeFilter = null;
     _categoryFilter = null;
     _searchQuery = null;
-    _filteredTransactions = List<Transaction>.from(_transactions);
+    _filteredTransactions = List<Transaction>.from(_allTransactions);
     notifyListeners();
   }
 
   void _applyFilters() {
-    _filteredTransactions = _transactions.where((t) {
+    _filteredTransactions = _allTransactions.where((t) {
+      // Account filter
+      if (t.accountId != _activeAccountId) return false;
+      // Date range filter
+      if (t.date.isBefore(_startDate) || t.date.isAfter(_endDate)) return false;
       if (_typeFilter != null && t.type != _typeFilter) return false;
       if (_categoryFilter != null && t.category != _categoryFilter) return false;
       if (_searchQuery != null && _searchQuery!.isNotEmpty) {
@@ -135,23 +151,26 @@ class TransactionProvider extends ChangeNotifier {
 
   Future<void> clearAll() async {
     await _db.deleteAllTransactions();
-    _transactions.clear();
+    _allTransactions.clear();
     _filteredTransactions.clear();
     notifyListeners();
   }
 
   Future<void> addTransaction(Transaction transaction) async {
-    await _db.insertTransaction(transaction);
-    _transactions.insert(0, transaction);
+    final txn = transaction.accountId == 'default' && _activeAccountId != 'default'
+        ? transaction.copyWith(accountId: _activeAccountId)
+        : transaction;
+    await _db.insertTransaction(txn);
+    _allTransactions.insert(0, txn);
     _applyFilters();
     notifyListeners();
   }
 
   Future<void> updateTransaction(Transaction transaction) async {
     await _db.updateTransaction(transaction);
-    final index = _transactions.indexWhere((t) => t.id == transaction.id);
+    final index = _allTransactions.indexWhere((t) => t.id == transaction.id);
     if (index >= 0) {
-      _transactions[index] = transaction;
+      _allTransactions[index] = transaction;
       _applyFilters();
       notifyListeners();
     }
@@ -159,7 +178,7 @@ class TransactionProvider extends ChangeNotifier {
 
   Future<void> deleteTransaction(String id) async {
     await _db.deleteTransaction(id);
-    _transactions.removeWhere((t) => t.id == id);
+    _allTransactions.removeWhere((t) => t.id == id);
     _applyFilters();
     notifyListeners();
   }
@@ -168,7 +187,7 @@ class TransactionProvider extends ChangeNotifier {
     try {
       final newTransactions = await _smsService.syncNewMessages();
       if (newTransactions.isNotEmpty) {
-        _transactions.insertAll(0, newTransactions);
+        _allTransactions.insertAll(0, newTransactions);
         _applyFilters();
         notifyListeners();
       }

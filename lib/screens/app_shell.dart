@@ -14,6 +14,8 @@ import 'earnings_screen.dart';
 import 'settings_screen.dart';
 import 'accounts_screen.dart';
 import 'invoice_screen.dart';
+import 'shortcuts_screen.dart';
+import 'categories_screen.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -268,6 +270,28 @@ class _AppDrawer extends StatelessWidget {
                     Navigator.of(context).pop();
                     Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const AccountsScreen()),
+                    );
+                  },
+                ),
+                _DrawerNavItem(
+                  icon: Icons.flash_on_rounded,
+                  label: 'Quick Shortcuts',
+                  isSelected: false,
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const ShortcutsScreen()),
+                    );
+                  },
+                ),
+                _DrawerNavItem(
+                  icon: Icons.category_rounded,
+                  label: 'Manage Categories',
+                  isSelected: false,
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const CategoriesScreen()),
                     );
                   },
                 ),

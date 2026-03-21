@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import '../providers/transaction_provider.dart';
+import '../providers/account_provider.dart';
 import '../models/transaction.dart';
 import '../theme/app_theme.dart';
 import '../utils/constants.dart';
@@ -30,7 +30,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen>
   bool _isExpense = true;
   String _selectedCategory = AppConstants.categories.first.name;
   DateTime _selectedDate = DateTime.now();
+  TimeOfDay? _selectedTime;
   bool _isSaving = false;
+  String? _selectedAccountId;
 
   bool get _isEditing => widget.transaction != null;
 
@@ -58,10 +60,20 @@ class _AddTransactionScreenState extends State<AddTransactionScreen>
       _isExpense = t.type == TransactionType.debit;
       _selectedCategory = t.category;
       _selectedDate = t.date;
+      // Restore time if non-midnight
+      if (t.date.hour != 0 || t.date.minute != 0) {
+        _selectedTime = TimeOfDay(hour: t.date.hour, minute: t.date.minute);
+      }
       if (!_isExpense) {
         _tabAnimController.value = 1.0;
       }
     }
+
+    // Set account from provider
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final txnProvider = context.read<TransactionProvider>();
+      setState(() => _selectedAccountId = txnProvider.activeAccountId);
+    });
   }
 
   @override
@@ -107,12 +119,46 @@ class _AddTransactionScreenState extends State<AddTransactionScreen>
     );
     if (picked != null) {
       setState(() {
+        final time = _selectedTime;
         _selectedDate = DateTime(
           picked.year,
           picked.month,
           picked.day,
-          _selectedDate.hour,
-          _selectedDate.minute,
+          time?.hour ?? 0,
+          time?.minute ?? 0,
+        );
+      });
+    }
+  }
+
+  Future<void> _pickTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _selectedTime ?? TimeOfDay.now(),
+      builder: (context, child) {
+        final colors = Theme.of(context).colorScheme;
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: colors.copyWith(
+              primary: AppTheme.primaryColor,
+              onPrimary: Colors.white,
+              surface: colors.surface,
+              onSurface: colors.onSurface,
+            ),
+          ),
+          child: child!,
+        );
+      },
+    );
+    if (picked != null) {
+      setState(() {
+        _selectedTime = picked;
+        _selectedDate = DateTime(
+          _selectedDate.year,
+          _selectedDate.month,
+          _selectedDate.day,
+          picked.hour,
+          picked.minute,
         );
       });
     }
@@ -154,6 +200,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen>
           source: TransactionSource.manual,
           category: _selectedCategory,
           date: _selectedDate,
+          accountId: _selectedAccountId ?? context.read<TransactionProvider>().activeAccountId,
         );
         await provider.addTransaction(transaction);
       }
@@ -250,52 +297,35 @@ class _AddTransactionScreenState extends State<AddTransactionScreen>
           children: [
             const SizedBox(height: 8),
             // Type toggle (Expense / Income)
-            _buildTypeToggle(colors, textTheme)
-                .animate()
-                .fadeIn(duration: 350.ms)
-                .slideY(begin: 0.05, end: 0),
+            _buildTypeToggle(colors, textTheme),
             const SizedBox(height: 28),
             // Amount input
-            _buildAmountInput(colors, textTheme)
-                .animate()
-                .fadeIn(delay: 80.ms, duration: 350.ms)
-                .slideY(begin: 0.05, end: 0),
+            _buildAmountInput(colors, textTheme),
             const SizedBox(height: 24),
             // Title field
-            _buildTitleField(colors, textTheme)
-                .animate()
-                .fadeIn(delay: 140.ms, duration: 350.ms)
-                .slideY(begin: 0.05, end: 0),
+            _buildTitleField(colors, textTheme),
             const SizedBox(height: 24),
             // Category selector
-            _buildCategorySelector(colors, textTheme)
-                .animate()
-                .fadeIn(delay: 200.ms, duration: 350.ms)
-                .slideY(begin: 0.05, end: 0),
+            _buildCategorySelector(colors, textTheme),
             const SizedBox(height: 24),
             // Date picker
-            _buildDatePicker(colors, textTheme)
-                .animate()
-                .fadeIn(delay: 260.ms, duration: 350.ms)
-                .slideY(begin: 0.05, end: 0),
+            _buildDatePicker(colors, textTheme),
+            const SizedBox(height: 16),
+            // Time picker (optional)
+            _buildTimePicker(colors, textTheme),
+            const SizedBox(height: 16),
+            // Account selector
+            _buildAccountSelector(colors, textTheme),
             const SizedBox(height: 24),
             // Description field
-            _buildDescriptionField(colors, textTheme)
-                .animate()
-                .fadeIn(delay: 320.ms, duration: 350.ms)
-                .slideY(begin: 0.05, end: 0),
+            _buildDescriptionField(colors, textTheme),
             const SizedBox(height: 36),
             // Save button
-            _buildSaveButton(colors, textTheme)
-                .animate()
-                .fadeIn(delay: 380.ms, duration: 350.ms)
-                .slideY(begin: 0.1, end: 0),
+            _buildSaveButton(colors, textTheme),
             // Delete button (editing only)
             if (_isEditing) ...[
               const SizedBox(height: 12),
-              _buildDeleteButton(colors)
-                  .animate()
-                  .fadeIn(delay: 420.ms, duration: 350.ms),
+              _buildDeleteButton(colors),
             ],
             const SizedBox(height: 40),
           ],
@@ -596,9 +626,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen>
         Wrap(
           spacing: 10,
           runSpacing: 10,
-          children: filteredCategories.asMap().entries.map((entry) {
-            final index = entry.key;
-            final cat = entry.value;
+          children: filteredCategories.map((cat) {
             final isSelected = _selectedCategory == cat.name;
             return GestureDetector(
               onTap: () => setState(() => _selectedCategory = cat.name),
@@ -662,13 +690,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen>
                     ],
                   ],
                 ),
-              )
-                  .animate(delay: (index * 20).ms)
-                  .fadeIn(duration: 200.ms)
-                  .scale(
-                    begin: const Offset(0.95, 0.95),
-                    end: const Offset(1, 1),
-                  ),
+              ),
             );
           }).toList(),
         ),
@@ -753,6 +775,192 @@ class _AddTransactionScreenState extends State<AddTransactionScreen>
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildTimePicker(ColorScheme colors, TextTheme textTheme) {
+    final hasTime = _selectedTime != null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              'Time',
+              style: textTheme.labelLarge?.copyWith(
+                color: colors.onSurface.withValues(alpha: 0.6),
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              '(optional)',
+              style: textTheme.labelMedium?.copyWith(
+                color: colors.onSurface.withValues(alpha: 0.3),
+                fontSize: 11,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        InkWell(
+          onTap: _pickTime,
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: colors.onSurface.withValues(alpha: 0.06),
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.secondaryColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    Icons.access_time_rounded,
+                    size: 20,
+                    color: hasTime
+                        ? AppTheme.secondaryColor
+                        : colors.onSurface.withValues(alpha: 0.4),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(
+                    hasTime
+                        ? _selectedTime!.format(context)
+                        : 'No time set',
+                    style: textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: hasTime
+                          ? null
+                          : colors.onSurface.withValues(alpha: 0.4),
+                    ),
+                  ),
+                ),
+                if (hasTime)
+                  GestureDetector(
+                    onTap: () => setState(() {
+                      _selectedTime = null;
+                      _selectedDate = DateTime(
+                        _selectedDate.year,
+                        _selectedDate.month,
+                        _selectedDate.day,
+                      );
+                    }),
+                    child: Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: colors.onSurface.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 16,
+                        color: colors.onSurface.withValues(alpha: 0.5),
+                      ),
+                    ),
+                  )
+                else
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: colors.onSurface.withValues(alpha: 0.3),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAccountSelector(ColorScheme colors, TextTheme textTheme) {
+    return Consumer<AccountProvider>(
+      builder: (context, accountProvider, _) {
+        final accounts = accountProvider.accounts;
+        if (accounts.isEmpty) return const SizedBox.shrink();
+
+        final activeId = _selectedAccountId ??
+            context.read<TransactionProvider>().activeAccountId;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Account',
+              style: textTheme.labelLarge?.copyWith(
+                color: colors.onSurface.withValues(alpha: 0.6),
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 44,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: accounts.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (_, index) {
+                  final account = accounts[index];
+                  final isSelected = activeId == account.id;
+                  return GestureDetector(
+                    onTap: () =>
+                        setState(() => _selectedAccountId = account.id),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? account.color.withValues(alpha: 0.15)
+                            : colors.surface,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isSelected
+                              ? account.color.withValues(alpha: 0.5)
+                              : colors.onSurface.withValues(alpha: 0.06),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(account.icon,
+                              size: 16,
+                              color: isSelected
+                                  ? account.color
+                                  : colors.onSurface.withValues(alpha: 0.5)),
+                          const SizedBox(width: 8),
+                          Text(
+                            account.name,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: isSelected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: isSelected
+                                  ? account.color
+                                  : colors.onSurface.withValues(alpha: 0.7),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
